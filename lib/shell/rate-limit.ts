@@ -47,7 +47,7 @@ export function checkRateLimit(key: string, maxPerHour: number): boolean {
  * throttled by limits meant to protect a deployed demo — set generous values
  * in .env.local and leave production on the defaults.
  */
-const DEFAULT_ASKS_PER_HOUR = 10
+const DEFAULT_ASKS_PER_HOUR = 3
 const DEFAULT_UPLOADS_PER_HOUR = 3
 
 function limitFromEnv(name: string, fallback: number): number {

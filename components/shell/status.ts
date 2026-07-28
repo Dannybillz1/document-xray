@@ -5,12 +5,20 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 
+/** Server-enforced limits, reported so the UI can never misstate them. */
+export type ToolLimits = {
+  asksPerHour: number
+  uploadsPerHour: number
+  dailyCap: number
+}
+
 export type ToolStatus = {
   enabled: boolean
   /** Null = credit tracking not configured; treat as available. */
   creditRemaining: number | null
   dailyRemaining: number
   dailyCap: number
+  limits: ToolLimits
 }
 
 const REFRESH_MS = 60_000

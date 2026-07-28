@@ -19,7 +19,12 @@ import {
 import { ChatPanel, ASK_INPUT_ID } from '@/components/xray/ChatPanel'
 import { PipelineStatus } from '@/components/xray/PipelineStatus'
 import { AppError, ERROR_MESSAGES } from '@/lib/shell/errors'
-import { openPdf, extractText } from '@/lib/xray/pdf-extract'
+import {
+  openPdf,
+  extractText,
+  MAX_PAGES,
+  MAX_FILE_BYTES,
+} from '@/lib/xray/pdf-extract'
 import { chunkDocument } from '@/lib/xray/chunker'
 import { EmbeddingEngine } from '@/lib/xray/embeddings'
 import { topKSimilar } from '@/lib/xray/similarity'
@@ -55,6 +60,25 @@ const SHORTCUTS = [
   { keys: '[ ]', label: 'pages' },
   { keys: '+ −', label: 'zoom' },
   { keys: 'esc', label: 'dismiss' },
+]
+
+/** Tool-specific entries for the public Limits & safeguards panel. */
+const GUARDRAILS = [
+  {
+    label: `PDFs with a text layer, up to ${MAX_PAGES} pages and ${MAX_FILE_BYTES / 1024 / 1024} MB`,
+    detail:
+      'Every page is rendered at full resolution in your browser, which is what sets the page ceiling. Larger or longer documents are refused with a specific reason rather than a generic failure.',
+  },
+  {
+    label: 'Scanned documents are declined, not guessed at',
+    detail:
+      'If a PDF has no extractable text the tool says so plainly. It will not run OCR or fabricate an answer from a document it cannot read.',
+  },
+  {
+    label: 'Answers are grounded, or absent',
+    detail:
+      'The model is given only the passages retrieved from your document and instructed to answer from those alone — if they do not contain the answer, it says so instead of drawing on outside knowledge.',
+  },
 ]
 
 type LoadedDoc = {
@@ -342,6 +366,7 @@ export default function DocumentXrayPage() {
       toolName="Document X-Ray"
       tagline="Ask a PDF anything — see exactly where the answer came from."
       shortcuts={SHORTCUTS}
+      guardrails={GUARDRAILS}
     >
       {toolDisabled ? (
         <MaintenanceBanner

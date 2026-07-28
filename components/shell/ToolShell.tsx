@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react'
 import { CreditMeter } from './CreditMeter'
 import { BrandStamp, BrandSignature } from './BrandStamp'
+import { GuardrailsPanel, type GuardrailRule } from './GuardrailsPanel'
 
 export type ShellShortcut = { keys: string; label: string }
 
@@ -16,6 +17,8 @@ type ToolShellProps = {
   toolIndex?: string
   /** Keyboard shortcut hints shown in the footer. */
   shortcuts?: ShellShortcut[]
+  /** Tool-specific rules listed in the public Limits & safeguards panel. */
+  guardrails?: GuardrailRule[]
   children: ReactNode
 }
 
@@ -24,6 +27,7 @@ export function ToolShell({
   tagline,
   toolIndex = '01',
   shortcuts = [],
+  guardrails = [],
   children,
 }: ToolShellProps) {
   return (
@@ -40,7 +44,11 @@ export function ToolShell({
           <span aria-hidden="true" className="hidden h-3.5 w-px self-center bg-line md:block" />
           <p className="hidden truncate text-[13px] text-fog md:block">{tagline}</p>
         </div>
-        <CreditMeter />
+        <div className="flex shrink-0 items-center gap-4">
+          <GuardrailsPanel extraRules={guardrails} />
+          <span aria-hidden="true" className="h-3.5 w-px bg-line" />
+          <CreditMeter />
+        </div>
       </header>
       <main className="min-h-0 flex-1">{children}</main>
       <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-abyss/80 px-5 py-2 text-[11px] text-fog">

@@ -132,10 +132,10 @@ export function GuardrailsPanel({ extraRules = [] }: GuardrailsPanelProps) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] transition-colors ${
+        className={`flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-xray transition-colors ${
           open
-            ? 'border-xray/40 bg-xray-soft text-xray'
-            : 'border-line bg-panel text-fog hover:border-edge hover:text-mist'
+            ? 'border-xray/50 bg-xray-soft'
+            : 'border-line bg-panel hover:border-xray/40 hover:bg-xray-soft'
         }`}
       >
         Limits &amp; safeguards

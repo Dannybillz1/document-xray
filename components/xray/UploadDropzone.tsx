@@ -3,6 +3,7 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { motion } from 'framer-motion'
 import { ExamplePicker } from './ExamplePicker'
+import { AnimatedHeadline } from './AnimatedHeadline'
 
 type UploadDropzoneProps = {
   onFile: (file: File) => void
@@ -51,11 +52,7 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-xray">
           Client-side RAG · nothing leaves your browser
         </p>
-        <h2 className="mt-5 font-display text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
-          Interrogate a PDF.
-          <br />
-          <span className="text-xray">Watch the evidence glow.</span>
-        </h2>
+        <AnimatedHeadline />
         <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-mist">
           Ask anything about a document — the answer streams in while the exact
           source passages light up on the page. Parsing, embedding, and

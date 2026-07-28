@@ -2,26 +2,30 @@
 /**
  * Generic shell: "demo credit remaining" indicator, driven by /api/status.
  */
+import type { ReactNode } from 'react'
 import { useToolStatus } from './status'
 
-function Chip({
-  tone,
-  children,
-}: {
-  tone: 'ok' | 'warn' | 'bad' | 'muted'
-  children: React.ReactNode
-}) {
-  const tones = {
-    ok: 'border-good/30 text-good',
-    warn: 'border-accent/40 text-accent',
+type Tone = 'ok' | 'warn' | 'bad' | 'muted'
+
+function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const tones: Record<Tone, string> = {
+    ok: 'border-xray/30 text-xray',
+    warn: 'border-warn/40 text-warn',
     bad: 'border-bad/40 text-bad',
-    muted: 'border-ink-border text-paper-faint',
-  } as const
+    muted: 'border-line text-fog',
+  }
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border bg-ink-raised px-3 py-1 font-mono text-[11px] tracking-wide ${tones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border bg-panel px-3 py-1 font-mono text-[11px] tracking-wide ${tones[tone]}`}
     >
-      <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
+      {tone === 'ok' ? (
+        <span className="relative flex h-1.5 w-1.5">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-50" />
+          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-current" />
+        </span>
+      ) : (
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />
+      )}
       {children}
     </span>
   )
@@ -33,16 +37,17 @@ export function CreditMeter() {
   if (!status) return <Chip tone="muted">checking credit…</Chip>
   if (!status.enabled) return <Chip tone="warn">maintenance</Chip>
 
-  const creditGone = status.creditRemaining !== null && status.creditRemaining <= 0
+  const credit = status.creditRemaining
+  const creditGone = credit !== null && credit <= 0
   if (creditGone || status.dailyRemaining <= 0) {
     return <Chip tone="bad">demo credit exhausted</Chip>
   }
+
+  const low = (credit !== null && credit <= 10) || status.dailyRemaining <= 5
   return (
-    <Chip tone="ok">
-      {status.creditRemaining !== null
-        ? `credit ${status.creditRemaining}`
-        : 'credit ok'}
-      <span className="text-paper-faint">·</span>
+    <Chip tone={low ? 'warn' : 'ok'}>
+      {credit !== null ? `credit ${credit}` : 'credit ok'}
+      <span className="opacity-50">·</span>
       {status.dailyRemaining}/{status.dailyCap} today
     </Chip>
   )

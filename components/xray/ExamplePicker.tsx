@@ -33,17 +33,19 @@ export function ExamplePicker({ onFile, disabled }: ExamplePickerProps) {
 
   return (
     <div className="text-center">
-      <p className="mb-3 font-mono text-[10px] tracking-[0.25em] text-paper-faint">
-        OR TRY AN EXAMPLE
+      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.25em] text-fog">
+        Or x-ray an example
       </p>
       <div className="flex flex-wrap justify-center gap-2">
-        {EXAMPLES.map((example) => (
+        {EXAMPLES.map((example, i) => (
           <button
             key={example.file}
+            type="button"
             onClick={() => pick(example.file)}
             disabled={disabled || loading !== null}
-            className="rounded-full border border-ink-border bg-ink-raised px-4 py-1.5 text-[13px] text-paper-dim transition-colors hover:border-accent hover:text-paper disabled:opacity-50"
+            className="rounded-full border border-line bg-panel px-4 py-1.5 text-[13px] text-mist transition-colors hover:border-xray/50 hover:text-ink disabled:opacity-50"
           >
+            <span className="mr-1.5 font-mono text-[10px] text-xray">0{i + 1}</span>
             {loading === example.file ? 'Loading…' : example.label}
           </button>
         ))}

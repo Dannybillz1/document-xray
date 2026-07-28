@@ -78,8 +78,8 @@ export function BrandSignature({
 }) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <BrandStamp size={18} variant={variant} label={null} />
-      <span className="font-mono text-[10px] uppercase tracking-[0.18em]">
+      <BrandStamp size={26} variant={variant} label={null} />
+      <span className="font-mono text-[11px] uppercase tracking-[0.18em]">
         Built by DTO
       </span>
     </span>

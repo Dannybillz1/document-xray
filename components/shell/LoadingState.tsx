@@ -9,13 +9,13 @@ type LoadingStateProps = {
 
 export function LoadingState({ label, progress }: LoadingStateProps) {
   return (
-    <div className="flex flex-col items-center gap-3 py-6 text-sm text-paper-dim">
-      <div className="h-1.5 w-48 overflow-hidden rounded-full bg-ink-raised">
+    <div className="flex flex-col items-center gap-3 py-6 text-sm text-mist">
+      <div className="h-1.5 w-48 overflow-hidden rounded-full bg-panel-2">
         <div
           className={
             progress === undefined
-              ? 'h-full w-1/3 animate-pulse rounded-full bg-accent'
-              : 'h-full rounded-full bg-accent transition-[width] duration-300'
+              ? 'h-full w-1/3 animate-pulse rounded-full bg-xray'
+              : 'h-full rounded-full bg-xray transition-[width] duration-300'
           }
           style={progress === undefined ? undefined : { width: `${progress}%` }}
         />

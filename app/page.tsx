@@ -8,12 +8,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ToolShell } from '@/components/shell/ToolShell'
 import { ErrorState } from '@/components/shell/ErrorState'
-import { LoadingState } from '@/components/shell/LoadingState'
 import { MaintenanceBanner } from '@/components/shell/MaintenanceBanner'
 import { useToolStatus } from '@/components/shell/status'
 import { UploadDropzone } from '@/components/xray/UploadDropzone'
-import { PdfViewer } from '@/components/xray/PdfViewer'
-import { ChatPanel } from '@/components/xray/ChatPanel'
+import {
+  PdfViewer,
+  type PdfViewerHandle,
+  type PdfFocus,
+} from '@/components/xray/PdfViewer'
+import { ChatPanel, ASK_INPUT_ID } from '@/components/xray/ChatPanel'
+import { PipelineStatus } from '@/components/xray/PipelineStatus'
 import { AppError, ERROR_MESSAGES } from '@/lib/shell/errors'
 import { openPdf, extractText } from '@/lib/xray/pdf-extract'
 import { chunkDocument } from '@/lib/xray/chunker'
@@ -23,10 +27,35 @@ import type { ChatMessage, DocChunk, ExtractedDocument } from '@/lib/xray/types'
 
 const SESSION_TTL_MS = 60 * 60 * 1000
 
+const PIPELINE_STEPS = [
+  { key: 'ticket', label: 'Checking availability' },
+  { key: 'read', label: 'Opening the PDF' },
+  { key: 'extract', label: 'Extracting positioned text' },
+  { key: 'chunk', label: 'Chunking passages' },
+  { key: 'model', label: 'Loading embedding model' },
+  { key: 'embed', label: 'Embedding passages' },
+] as const
+
+type StepKey = (typeof PIPELINE_STEPS)[number]['key']
+
 type Phase =
   | { name: 'idle' }
-  | { name: 'processing'; label: string; progress?: number }
+  | { name: 'processing'; step: StepKey; detail?: string; progress?: number }
   | { name: 'ready' }
+
+const SUGGESTIONS = [
+  'Summarize this document in three sentences.',
+  'What are the key takeaways?',
+  'What dates, deadlines, or figures are mentioned?',
+  'What action items or next steps are listed?',
+]
+
+const SHORTCUTS = [
+  { keys: '/', label: 'ask' },
+  { keys: '[ ]', label: 'pages' },
+  { keys: '+ −', label: 'zoom' },
+  { keys: 'esc', label: 'dismiss' },
+]
 
 type LoadedDoc = {
   pdf: PDFDocumentProxy
@@ -44,9 +73,11 @@ export default function DocumentXrayPage() {
   const [streamingText, setStreamingText] = useState<string | null>(null)
   const [highlighted, setHighlighted] = useState<DocChunk[]>([])
   const [highlightKey, setHighlightKey] = useState(0)
+  const [focus, setFocus] = useState<PdfFocus | null>(null)
 
   const engineRef = useRef<EmbeddingEngine | null>(null)
   const purgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const viewerRef = useRef<PdfViewerHandle>(null)
 
   const getEngine = () => {
     if (!engineRef.current) engineRef.current = new EmbeddingEngine()
@@ -55,6 +86,10 @@ export default function DocumentXrayPage() {
 
   // Ephemeral processing: purge everything after 1 hour or on unload.
   const purgeSession = useCallback((showExpiry: boolean) => {
+    if (purgeTimerRef.current) {
+      clearTimeout(purgeTimerRef.current)
+      purgeTimerRef.current = null
+    }
     engineRef.current?.dispose()
     engineRef.current = null
     setDoc((current) => {
@@ -64,6 +99,7 @@ export default function DocumentXrayPage() {
     setMessages([])
     setStreamingText(null)
     setHighlighted([])
+    setFocus(null)
     setPhase({ name: 'idle' })
     if (showExpiry) setError(ERROR_MESSAGES.SESSION_EXPIRED)
   }, [])
@@ -77,41 +113,85 @@ export default function DocumentXrayPage() {
     purgeTimerRef.current = setTimeout(() => purgeSession(true), SESSION_TTL_MS)
   }, [purgeSession])
 
+  // Keyboard shortcuts: "/" or Cmd/Ctrl+K focus the ask box, [ ] turn pages,
+  // + / − zoom the viewer, Esc dismisses errors and blurs the input.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const isTyping =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        document.getElementById(ASK_INPUT_ID)?.focus()
+        return
+      }
+      if (e.key === 'Escape') {
+        setError(null)
+        if (target && typeof target.blur === 'function') target.blur()
+        return
+      }
+      if (isTyping) return
+      if (e.key === '/') {
+        e.preventDefault()
+        document.getElementById(ASK_INPUT_ID)?.focus()
+      } else if (e.key === '[') {
+        viewerRef.current?.stepPage(-1)
+      } else if (e.key === ']') {
+        viewerRef.current?.stepPage(1)
+      } else if (e.key === '+' || e.key === '=') {
+        viewerRef.current?.zoomBy(1)
+      } else if (e.key === '-') {
+        viewerRef.current?.zoomBy(-1)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const handleFile = useCallback(
     async (file: File) => {
       setError(null)
       setMessages([])
       setHighlighted([])
+      setFocus(null)
       try {
         // Server-enforced upload limit (3/h) — the file itself never leaves
         // the browser; this only obtains permission to process another one.
-        setPhase({ name: 'processing', label: 'Checking availability…' })
+        setPhase({ name: 'processing', step: 'ticket' })
         const ticket = await fetch('/api/upload-ticket', { method: 'POST' })
         if (!ticket.ok) {
           const json = await ticket.json().catch(() => null)
           throw new Error(json?.error ?? 'Upload limit reached. Try again later.')
         }
 
-        setPhase({ name: 'processing', label: 'Reading PDF…' })
+        setPhase({ name: 'processing', step: 'read' })
         const { pdf } = await openPdf(file)
         const extracted = await extractText(pdf, file.name, (page, total) =>
           setPhase({
             name: 'processing',
-            label: `Extracting text — page ${page}/${total}`,
+            step: 'extract',
+            detail: `page ${page} / ${total}`,
             progress: Math.round((page / total) * 100),
           }),
         )
+        setPhase({ name: 'processing', step: 'chunk' })
         const chunks = chunkDocument(extracted.items)
 
         setPhase({
           name: 'processing',
-          label: 'Loading embedding model (first run downloads ~25 MB)…',
+          step: 'model',
+          detail: 'first run downloads ~25 MB',
         })
         const engine = getEngine()
         const stopModelProgress = engine.onModelProgress((pct) =>
           setPhase({
             name: 'processing',
-            label: 'Downloading embedding model…',
+            step: 'model',
+            detail: 'downloading weights',
             progress: pct,
           }),
         )
@@ -121,7 +201,8 @@ export default function DocumentXrayPage() {
             if (done !== undefined && total !== undefined) {
               setPhase({
                 name: 'processing',
-                label: `Indexing passages — ${done}/${total}`,
+                step: 'embed',
+                detail: `${done} / ${total} passages`,
                 progress: Math.round((done / total) * 100),
               })
             }
@@ -147,6 +228,7 @@ export default function DocumentXrayPage() {
       if (!doc) return
       setError(null)
       setHighlighted([])
+      setFocus(null)
       setMessages((prev) => [...prev, { role: 'user', content: question }])
       setStreamingText('')
 
@@ -212,6 +294,7 @@ export default function DocumentXrayPage() {
         // Hero moment: light up the sources and scroll to the first.
         setHighlighted(usedChunks)
         setHighlightKey((key) => key + 1)
+        // The server has consumed one credit by now; refresh the meter.
         refresh()
       } catch (err) {
         setStreamingText(null)
@@ -230,6 +313,23 @@ export default function DocumentXrayPage() {
     [doc, refresh],
   )
 
+  // Citation click: re-light that answer's full source set and scroll the
+  // viewer to the specific cited passage.
+  const handleSourceClick = useCallback(
+    (chunkIds: string[], focusChunkId: string) => {
+      if (!doc) return
+      const chunks = doc.chunks.filter((chunk) => chunkIds.includes(chunk.id))
+      if (chunks.length === 0) return
+      setHighlighted(chunks)
+      setFocus({ chunkId: focusChunkId, key: Date.now() })
+    },
+    [doc],
+  )
+
+  const handleReset = useCallback(() => {
+    purgeSession(false)
+  }, [purgeSession])
+
   const toolDisabled = status !== null && !status.enabled
   const blockedMessage = toolDisabled
     ? ERROR_MESSAGES.MAINTENANCE
@@ -241,6 +341,7 @@ export default function DocumentXrayPage() {
     <ToolShell
       toolName="Document X-Ray"
       tagline="Ask a PDF anything — see exactly where the answer came from."
+      shortcuts={SHORTCUTS}
     >
       {toolDisabled ? (
         <MaintenanceBanner
@@ -251,14 +352,18 @@ export default function DocumentXrayPage() {
         <div className="flex h-full flex-col md:flex-row">
           <section
             aria-label="Document viewer"
-            className="min-h-0 flex-1 border-b border-ink-border md:border-b-0 md:border-r"
+            className="min-h-0 flex-1 border-b border-line md:border-b-0 md:border-r"
           >
             {doc ? (
               <PdfViewer
+                ref={viewerRef}
                 pdf={doc.pdf}
+                fileName={doc.extracted.fileName}
                 pageSizes={doc.extracted.pageSizes}
                 highlightedChunks={highlighted}
                 highlightKey={highlightKey}
+                focus={focus}
+                onReset={handleReset}
               />
             ) : (
               <div className="flex h-full flex-col overflow-y-auto">
@@ -268,9 +373,12 @@ export default function DocumentXrayPage() {
                   </div>
                 )}
                 {phase.name === 'processing' ? (
-                  <div className="flex flex-1 items-center justify-center">
-                    <LoadingState label={phase.label} progress={phase.progress} />
-                  </div>
+                  <PipelineStatus
+                    steps={PIPELINE_STEPS}
+                    currentKey={phase.step}
+                    detail={phase.detail}
+                    progress={phase.progress}
+                  />
                 ) : (
                   <UploadDropzone
                     onFile={handleFile}
@@ -282,7 +390,7 @@ export default function DocumentXrayPage() {
           </section>
           <section
             aria-label="Chat"
-            className="flex h-2/5 flex-col md:h-auto md:w-[420px]"
+            className="flex h-2/5 flex-col bg-panel/40 md:h-auto md:w-[420px]"
           >
             {doc && error && (
               <div className="p-3 pb-0">
@@ -295,7 +403,10 @@ export default function DocumentXrayPage() {
               isBusy={streamingText !== null}
               isBlocked={doc === null || isExhausted || toolDisabled}
               blockedMessage={doc === null ? null : blockedMessage}
+              chunks={doc?.chunks ?? []}
+              suggestions={doc ? SUGGESTIONS : []}
               onAsk={handleAsk}
+              onSourceClick={handleSourceClick}
             />
           </section>
         </div>

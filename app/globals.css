@@ -1,61 +1,73 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #0e0d0b;
-  --ink-raised: #171613;
-  --ink-border: #2a2823;
-  --paper: #f4efe6;
-  --paper-dim: #b8b0a0;
-  --paper-faint: #7d766a;
-  --accent: #e8a33d;
-  --accent-soft: rgba(232, 163, 61, 0.14);
-  --good: #7fb069;
-  --bad: #e2725b;
+  --abyss: #05090e;
+  --panel: #0b1119;
+  --panel-2: #111a25;
+  --line: #1c2937;
+  --edge: #2b3d50;
+  --ink: #e9f1f7;
+  --mist: #93a7b9;
+  --fog: #5b7182;
+  --xray: #35e0c3;
+  --xray-soft: rgba(53, 224, 195, 0.12);
+  --good: #52d689;
+  --warn: #f5b14c;
+  --bad: #f97066;
 }
 
 @theme inline {
+  --color-abyss: var(--abyss);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
   --color-ink: var(--ink);
-  --color-ink-raised: var(--ink-raised);
-  --color-ink-border: var(--ink-border);
-  --color-paper: var(--paper);
-  --color-paper-dim: var(--paper-dim);
-  --color-paper-faint: var(--paper-faint);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
+  --color-mist: var(--mist);
+  --color-fog: var(--fog);
+  --color-xray: var(--xray);
+  --color-xray-soft: var(--xray-soft);
   --color-good: var(--good);
+  --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --font-sans: var(--font-body), ui-sans-serif, sans-serif;
-  --font-display: var(--font-display), ui-serif, serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 body {
-  background:
-    radial-gradient(ellipse 90% 60% at 70% -10%, rgba(232, 163, 61, 0.06), transparent 60%),
-    var(--ink);
-  color: var(--paper);
-  font-family: var(--font-body), ui-sans-serif, sans-serif;
+  background-color: var(--abyss);
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(53, 224, 195, 0.07), transparent 60%),
+    linear-gradient(rgba(126, 166, 196, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(126, 166, 196, 0.045) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    44px 44px,
+    44px 44px;
+  color: var(--ink);
+  font-family: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Fine paper-grain over everything; extremely subtle. */
+/* Fine grain over everything; extremely subtle. */
 body::after {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 50;
-  opacity: 0.035;
+  opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 ::selection {
-  background: var(--accent);
-  color: var(--ink);
+  background: var(--xray);
+  color: var(--abyss);
 }
 
 /* Quiet scrollbars that match the theme. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--ink-border) transparent;
+  scrollbar-color: var(--line) transparent;
 }

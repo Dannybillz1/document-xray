@@ -1,11 +1,31 @@
 'use client'
 /** Tool-specific: drag-and-drop / click upload zone plus example picker. */
 import { useRef, useState, type DragEvent } from 'react'
+import { motion } from 'framer-motion'
 import { ExamplePicker } from './ExamplePicker'
 
 type UploadDropzoneProps = {
   onFile: (file: File) => void
   disabled: boolean
+}
+
+function ScanGlyph() {
+  return (
+    <div className="relative h-16 w-12 overflow-hidden rounded-md border border-edge bg-panel shadow-[0_0_30px_rgba(53,224,195,0.08)]">
+      <div className="space-y-1.5 p-2.5">
+        <div className="h-1 w-full rounded-full bg-edge" />
+        <div className="h-1 w-4/5 rounded-full bg-edge" />
+        <div className="h-1 w-full rounded-full bg-edge" />
+        <div className="h-1 w-3/5 rounded-full bg-edge" />
+        <div className="h-1 w-full rounded-full bg-edge" />
+      </div>
+      <motion.div
+        animate={{ top: ['-25%', '115%'] }}
+        transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute inset-x-0 h-3 bg-xray/40 blur-[2px]"
+      />
+    </div>
+  )
 }
 
 export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
@@ -20,17 +40,26 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
     if (file) onFile(file)
   }
 
+  const cornerBase = 'absolute h-4 w-4 transition-colors duration-300'
+  const cornerColor = isDragging
+    ? 'border-xray'
+    : 'border-edge group-hover:border-xray/70'
+
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-10 p-8">
-      <div className="max-w-lg text-center">
-        <h2 className="font-display text-4xl font-light leading-tight text-paper">
-          Ask a document.
+    <div className="flex h-full flex-col items-center justify-center gap-12 overflow-y-auto p-8">
+      <div className="max-w-xl text-center">
+        <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-xray">
+          Client-side RAG · nothing leaves your browser
+        </p>
+        <h2 className="mt-5 font-display text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
+          Interrogate a PDF.
           <br />
-          <em className="text-accent">See where the answer lives.</em>
+          <span className="text-xray">Watch the evidence glow.</span>
         </h2>
-        <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-paper-dim">
-          Upload a PDF and ask anything — the answer streams in while the exact
-          source passages light up in the page itself.
+        <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-mist">
+          Ask anything about a document — the answer streams in while the exact
+          source passages light up on the page. Parsing, embedding, and
+          retrieval all happen locally.
         </p>
       </div>
 
@@ -46,17 +75,25 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`group flex w-full max-w-md cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed px-8 py-10 text-center transition-all duration-300 ${
+        className={`group relative flex w-full max-w-md cursor-pointer flex-col items-center gap-4 rounded-2xl border border-dashed px-8 py-10 text-center transition-all duration-300 ${
           isDragging
-            ? 'border-accent bg-accent-soft'
-            : 'border-ink-border bg-ink-raised/60 hover:border-paper-faint hover:bg-ink-raised'
+            ? 'border-xray bg-xray-soft'
+            : 'border-line bg-panel/60 hover:border-edge hover:bg-panel'
         } ${disabled ? 'pointer-events-none opacity-50' : ''}`}
       >
-        <span className="font-mono text-[11px] tracking-[0.25em] text-accent">
-          DROP A PDF
-        </span>
-        <p className="text-sm text-paper-dim">or click to browse</p>
-        <p className="mt-2 text-xs text-paper-faint">
+        <span aria-hidden="true" className={`${cornerBase} left-0 top-0 rounded-tl-2xl border-l-2 border-t-2 ${cornerColor}`} />
+        <span aria-hidden="true" className={`${cornerBase} right-0 top-0 rounded-tr-2xl border-r-2 border-t-2 ${cornerColor}`} />
+        <span aria-hidden="true" className={`${cornerBase} bottom-0 left-0 rounded-bl-2xl border-b-2 border-l-2 ${cornerColor}`} />
+        <span aria-hidden="true" className={`${cornerBase} bottom-0 right-0 rounded-br-2xl border-b-2 border-r-2 ${cornerColor}`} />
+
+        <ScanGlyph />
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-xray">
+            {isDragging ? 'Release to x-ray' : 'Drop a PDF'}
+          </p>
+          <p className="mt-1.5 text-sm text-mist">or click to browse</p>
+        </div>
+        <p className="text-xs leading-relaxed text-fog">
           Text-layer PDFs · max 10 MB · max 50 pages · processed in your
           browser, never uploaded
         </p>

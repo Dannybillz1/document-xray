@@ -50,6 +50,27 @@ export async function getCreditRemaining(): Promise<number | null> {
   return data?.remaining ?? null
 }
 
+/**
+ * Atomically decrements the demo credit by one via the security-definer RPC
+ * `docxray_consume_credit` (never below zero — enforced in Postgres). Called
+ * only after a paid answer completes successfully; failed or blocked requests
+ * never consume credit. Requires the service role key. Returns the new
+ * remaining value, or null when Supabase is not configured / the call failed
+ * (the meter then just refreshes from the next status poll).
+ */
+export async function consumeCredit(): Promise<number | null> {
+  const client = getServerClient()
+  if (!client || !hasServiceRoleKey()) return null
+  const { data, error } = await client.rpc('docxray_consume_credit')
+  if (error) {
+    console.error('[supabase] credit consume RPC failed:', error.message)
+    return null
+  }
+  if (data === null || data === undefined) return null
+  const value = Number(data)
+  return Number.isFinite(value) ? value : null
+}
+
 // In-memory fallback daily counter (per instance) when Supabase is absent.
 const globalStore = globalThis as unknown as {
   __dailyCounter?: { day: string; count: number }

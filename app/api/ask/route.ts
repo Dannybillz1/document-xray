@@ -5,12 +5,16 @@
  * Guard order is strict (see lib/shell/guards.ts): enabled → rate limit →
  * daily cap → credit — only then is OpenRouter called.
  *
+ * The demo credit is consumed exactly once, AFTER a complete, successful
+ * answer has streamed to the client — failed or blocked requests are free.
+ *
  * Privacy: document text passes through in memory for the single upstream
  * call and is never logged or stored. Logs carry metadata only.
  */
 import { runCostGuards } from '@/lib/shell/guards'
 import { errorResponse } from '@/lib/shell/errors'
 import { RATE_LIMITS } from '@/lib/shell/rate-limit'
+import { consumeCredit } from '@/lib/shell/supabase'
 import type { AskRequestBody } from '@/lib/xray/types'
 
 export const runtime = 'nodejs'
@@ -201,9 +205,15 @@ export async function POST(req: Request): Promise<Response> {
         }
         emitSafeTokens(true)
         send({ usedChunkIds: parseSources(fullText, validIds) })
+        // Charge the demo credit only now — after a complete, successful
+        // answer has streamed. Failed or blocked requests never consume
+        // credit. Done before the stream closes so the client's status
+        // refresh immediately reflects the new balance.
+        const creditRemaining = await consumeCredit()
         console.log('[ask] ok', {
           chunkCount,
           questionLength,
+          creditRemaining,
           ms: Date.now() - startedAt,
         })
       } catch (err) {

@@ -8,9 +8,34 @@ First of eight portfolio tools, and the reusable template for the rest:
 - **Generic shell** (reuse in every tool): `components/shell/`, `lib/shell/`,
   `proxy.ts`, `app/api/status`, `app/api/upload-ticket` — layout, credit
   meter, error/loading states, maintenance mode, rate limiting, cost guards,
-  Supabase access.
+  Supabase access, and the DTO brand signature.
 - **Tool-specific**: `components/xray/`, `lib/xray/`, `app/api/ask` — swap
   these to build the next tool.
+
+To start tool 02: copy the repo, delete the two tool-specific directories and
+`app/api/ask`, and keep everything else.
+
+## Branding
+
+The DTO circle monogram is stamped in the shell header and footer, so every
+tool built from this template carries it. `components/shell/BrandStamp.tsx`
+renders `BrandStamp` (the mark) and `BrandSignature` (mark + "Built by DTO").
+
+The mark is a vector traced from the master brand sheet, rendered inline so it
+inherits `currentColor` — one asset covers the white, navy and black brand
+variants. Pass `variant` to force a fixed colour.
+
+Regenerate from an updated brand sheet:
+
+```bash
+python3 scripts/vectorize-brand.py <sheet.png> public/brand/dto-mark.svg  # vector
+python3 scripts/extract-brand.py  <sheet.png> public/brand                # rasters + app icon
+```
+
+`scripts/extract-brand.py` also writes `public/brand/app-icon.png`; copy it to
+`app/icon.png` to update the favicon. Both scripts read the WHITE VERSION
+panel, whose luminance is an exact alpha mask; the panel bounds are constants
+at the top of each script.
 
 ## How it works
 
@@ -22,9 +47,10 @@ First of eight portfolio tools, and the reusable template for the rest:
    browser) in a Web Worker. No embeddings API, no server-side embedding cost.
 4. On a question: embed in-browser, cosine top-5 in-browser, send **only the
    selected chunk text** to `/api/ask`.
-5. The API route calls OpenRouter (streaming). The model answers only from
-   the provided chunks and emits the chunk ids it used.
+5. The API route calls the model (streaming). It answers only from the
+   provided chunks and emits the chunk ids it used.
 6. The frontend highlights those chunks and scrolls to the first.
+7. One credit is consumed — only after a complete answer has streamed.
 
 **Privacy:** files never leave the browser; nothing is persisted anywhere;
 server logs contain metadata only (counts, sizes, timings — never text).
@@ -62,11 +88,18 @@ Without Supabase values the app still runs: the credit meter shows
 
 ### Supabase
 
-Run [supabase/migration.sql](supabase/migration.sql) in your project's SQL
-editor. It creates `docxray_demo_credit` (public read via RLS; update
-`remaining` from the dashboard to top up / exhaust the demo) and
-`docxray_usage_counters` plus the `docxray_increment_daily_usage` RPC
-(service-role only).
+Run both SQL files in your project's SQL editor, in order:
+
+1. [supabase/migration.sql](supabase/migration.sql) — creates
+   `docxray_demo_credit` (public read via RLS) and `docxray_usage_counters`,
+   plus the `docxray_increment_daily_usage` RPC (service-role only).
+2. [supabase/credit-consume.sql](supabase/credit-consume.sql) — the
+   `docxray_consume_credit` RPC that ticks the credit down atomically,
+   clamped at zero, service-role only.
+
+Top up or exhaust the demo by editing `remaining` on the `docxray_demo_credit`
+row in the dashboard. Each successful answer decrements it by one; failed and
+blocked requests never do.
 
 ## Cost-guard order (every paid route, strictly)
 
@@ -74,11 +107,14 @@ editor. It creates `docxray_demo_credit` (public read via RLS; update
 2. Per-IP rate limit — 10 asks/hour, 3 uploads/hour (server-side, in-memory)
 3. Global daily counter — atomic check-and-increment against `DAILY_CAP`
 4. Demo-credit exhausted flag
-5. **Only then** is OpenRouter called. See `lib/shell/guards.ts`.
+5. **Only then** is the model called. See `lib/shell/guards.ts`.
+
+`runCostGuards()` must stay the first statement in any paid route — before the
+request body is even parsed.
 
 ## No key in the client bundle — and how to verify
 
-The OpenRouter key is read exclusively in `app/api/ask/route.ts` (server
+The model API key is read exclusively in `app/api/ask/route.ts` (server
 route handler). It is never `NEXT_PUBLIC_`, never imported by a client
 component. Verify after any change:
 
@@ -105,7 +141,15 @@ Fixtures in `test-fixtures/` (regenerate with the script above):
 | Empty file | `empty.pdf` | "That file is empty" message |
 | >10 MB | any big file | "over the 10 MB limit" message |
 | Maintenance | set `TOOL_ENABLED=false` | banner, zero API calls |
-| Cap / credit | `DAILY_CAP=0` or credit row `remaining=0` | clear message, zero OpenRouter calls |
+| Daily cap | `DAILY_CAP=0` | "daily budget is used up", zero model calls |
+| Credit exhausted | credit row `remaining=0` | "demo credit … is exhausted", zero model calls |
+| Upload limit | drop 4 files in an hour | "hit the demo's hourly limit" |
+| Credit tick-down | ask a question | credit meter drops by 1 |
+
+To drive the file cases without a GUI: copy `test-fixtures/*.pdf` into
+`public/_fixtures/`, then from the browser console fetch each one, wrap it in
+a `File`, and dispatch a `drop` event at `[aria-label="Upload a PDF"]`. Delete
+`public/_fixtures/` afterwards — it must not ship.
 
 ## Deploy (Vercel)
 

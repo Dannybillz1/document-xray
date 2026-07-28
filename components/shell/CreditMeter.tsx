@@ -47,8 +47,12 @@ export function CreditMeter() {
   return (
     <Chip tone={low ? 'warn' : 'ok'}>
       {credit !== null ? `credit ${credit}` : 'credit ok'}
-      <span className="opacity-50">·</span>
-      {status.dailyRemaining}/{status.dailyCap} today
+      {/* The daily figure is detail, not headline — dropped on narrow screens
+          so the chip never overflows the header. It stays in the panel. */}
+      <span className="hidden items-center gap-1.5 sm:inline-flex">
+        <span className="opacity-50">·</span>
+        {status.dailyRemaining}/{status.dailyCap} today
+      </span>
     </Chip>
   )
 }

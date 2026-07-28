@@ -3,9 +3,9 @@
 import { useState } from 'react'
 
 const EXAMPLES = [
-  { file: 'remote-work-policy.pdf', label: 'Remote Work Policy' },
+  { file: 'world-cup-2026.pdf', label: 'World Cup 2026' },
+  { file: 'employee-handbook.pdf', label: 'Employee Handbook' },
   { file: 'product-launch-brief.pdf', label: 'Product Launch Brief' },
-  { file: 'research-summary.pdf', label: 'Research Summary' },
 ] as const
 
 type ExamplePickerProps = {

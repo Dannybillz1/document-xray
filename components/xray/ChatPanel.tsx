@@ -119,7 +119,7 @@ export function ChatPanel({
               </div>
             ) : (
               <p className="text-[13px] text-fog">
-                Load a document on the left to begin.
+                Load a document to begin.
               </p>
             )}
           </div>

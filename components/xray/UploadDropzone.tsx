@@ -46,7 +46,11 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
     : 'border-edge group-hover:border-xray/70'
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-12 overflow-y-auto p-8">
+    // `my-auto` on the content rather than `justify-center` on the scroller:
+    // a centred flex child taller than its container overflows in both
+    // directions and the top becomes unreachable on short viewports.
+    <div className="h-full overflow-y-auto p-5 sm:p-8">
+      <div className="my-auto flex min-h-full flex-col items-center justify-center gap-8 sm:gap-12">
       <div className="max-w-xl text-center">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-xray">
           Client-side RAG · nothing leaves your browser
@@ -109,7 +113,8 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
           }}
         />
       </div>
-      <ExamplePicker onFile={onFile} disabled={disabled} />
+        <ExamplePicker onFile={onFile} disabled={disabled} />
+      </div>
     </div>
   )
 }

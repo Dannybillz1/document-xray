@@ -5,6 +5,16 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import {
+  HANDBOOK_TITLE,
+  HANDBOOK_SECTIONS,
+  type Section,
+} from './content/handbook'
+import {
+  WORLDCUP_TITLE,
+  WORLDCUP_SUBTITLE,
+  WORLDCUP_SECTIONS,
+} from './content/worldcup'
 
 const ROOT = join(import.meta.dirname, '..')
 const EXAMPLES_DIR = join(ROOT, 'public', 'examples')
@@ -14,6 +24,7 @@ const PAGE = { width: 612, height: 792, margin: 72 } as const
 const FONT_SIZE = 11
 const LINE_HEIGHT = 16
 const TITLE_SIZE = 18
+const HEADING_SIZE = 13
 
 function wrapText(text: string, font: { widthOfTextAtSize: (t: string, s: number) => number }, maxWidth: number): string[] {
   const words = text.split(' ')
@@ -30,6 +41,73 @@ function wrapText(text: string, font: { widthOfTextAtSize: (t: string, s: number
   }
   if (line) lines.push(line)
   return lines
+}
+
+/**
+ * Multi-section document with headings and page numbers. Used for the
+ * flagship demo: long enough to span many pages and produce many retrieval
+ * chunks, so highlights pinpoint a passage rather than covering a whole page.
+ */
+async function makeSectionedPdf(
+  title: string,
+  sections: Section[],
+  subtitle?: string,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+  const maxWidth = PAGE.width - PAGE.margin * 2
+
+  let page = doc.addPage([PAGE.width, PAGE.height])
+  let y = PAGE.height - PAGE.margin
+
+  const newPage = () => {
+    page = doc.addPage([PAGE.width, PAGE.height])
+    y = PAGE.height - PAGE.margin
+  }
+
+  page.drawText(title, { x: PAGE.margin, y, size: TITLE_SIZE, font: bold })
+  y -= TITLE_SIZE + 6
+  if (subtitle) {
+    page.drawText(subtitle, { x: PAGE.margin, y, size: 11, font })
+    y -= 14
+  }
+  y -= 14
+
+  for (const section of sections) {
+    // Keep a heading with at least two lines of its section.
+    if (y < PAGE.margin + LINE_HEIGHT * 4) newPage()
+    page.drawText(section.heading, {
+      x: PAGE.margin,
+      y,
+      size: HEADING_SIZE,
+      font: bold,
+    })
+    y -= HEADING_SIZE + 10
+
+    for (const paragraph of section.paragraphs) {
+      for (const line of wrapText(paragraph, font, maxWidth)) {
+        if (y < PAGE.margin) newPage()
+        page.drawText(line, { x: PAGE.margin, y, size: FONT_SIZE, font })
+        y -= LINE_HEIGHT
+      }
+      y -= LINE_HEIGHT * 0.5
+    }
+    y -= LINE_HEIGHT * 0.8
+  }
+
+  // Footer page numbers, added once the total is known.
+  const pages = doc.getPages()
+  pages.forEach((p, i) => {
+    p.drawText(`Page ${i + 1} of ${pages.length}`, {
+      x: PAGE.width - PAGE.margin - 80,
+      y: PAGE.margin / 2,
+      size: 9,
+      font,
+    })
+  })
+
+  return doc.save()
 }
 
 async function makeTextPdf(title: string, paragraphs: string[]): Promise<Uint8Array> {
@@ -90,6 +168,14 @@ async function main() {
   mkdirSync(EXAMPLES_DIR, { recursive: true })
   mkdirSync(FIXTURES_DIR, { recursive: true })
 
+  writeFileSync(
+    join(EXAMPLES_DIR, 'world-cup-2026.pdf'),
+    await makeSectionedPdf(WORLDCUP_TITLE, WORLDCUP_SECTIONS, WORLDCUP_SUBTITLE),
+  )
+  writeFileSync(
+    join(EXAMPLES_DIR, 'employee-handbook.pdf'),
+    await makeSectionedPdf(HANDBOOK_TITLE, HANDBOOK_SECTIONS),
+  )
   writeFileSync(
     join(EXAMPLES_DIR, 'remote-work-policy.pdf'),
     await makeTextPdf('Remote Work Policy', remoteWorkPolicy),

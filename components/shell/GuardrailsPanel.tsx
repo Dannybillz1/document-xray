@@ -138,7 +138,8 @@ export function GuardrailsPanel({ extraRules = [] }: GuardrailsPanelProps) {
             : 'border-line bg-panel hover:border-xray/40 hover:bg-xray-soft'
         }`}
       >
-        Limits &amp; safeguards
+        <span className="sm:hidden">Limits</span>
+        <span className="hidden sm:inline">Limits &amp; safeguards</span>
         <svg
           width="9"
           height="9"

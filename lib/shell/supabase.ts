@@ -1,0 +1,107 @@
+/**
+ * Generic shell module: Supabase access for the demo-credit row and the
+ * global daily counter. Server-side only — never import from a client
+ * component. Degrades gracefully when env vars are absent (local dev before
+ * keys are wired): credit reads report "available", the daily counter falls
+ * back to an in-memory count so the ceiling still holds per instance.
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
+const DEFAULT_DAILY_CAP = 50
+
+/** Reads an env var, treating empty/whitespace values as unset. */
+function envVar(name: string): string | null {
+  const value = process.env[name]?.trim()
+  return value ? value : null
+}
+
+export function hasServiceRoleKey(): boolean {
+  return envVar('SUPABASE_SERVICE_ROLE_KEY') !== null
+}
+
+function getServerClient(): SupabaseClient | null {
+  const url = envVar('NEXT_PUBLIC_SUPABASE_URL')
+  const key =
+    envVar('SUPABASE_SERVICE_ROLE_KEY') ??
+    envVar('NEXT_PUBLIC_SUPABASE_ANON_KEY')
+  if (!url || !key) return null
+  return createClient(url, key, { auth: { persistSession: false } })
+}
+
+export function getDailyCap(): number {
+  const parsed = Number.parseInt(process.env.DAILY_CAP ?? '', 10)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_DAILY_CAP
+}
+
+/** Reads the demo credit row. Null remaining = Supabase not configured. */
+export async function getCreditRemaining(): Promise<number | null> {
+  const client = getServerClient()
+  if (!client) return null
+  const { data, error } = await client
+    .from('docxray_demo_credit')
+    .select('remaining')
+    .eq('id', 1)
+    .maybeSingle()
+  if (error) {
+    console.error('[supabase] credit read failed:', error.message)
+    // Fail closed on read errors: treat as exhausted rather than spend money blind.
+    return 0
+  }
+  return data?.remaining ?? null
+}
+
+// In-memory fallback daily counter (per instance) when Supabase is absent.
+const globalStore = globalThis as unknown as {
+  __dailyCounter?: { day: string; count: number }
+}
+
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+/**
+ * Atomically increments today's usage counter and returns true if the request
+ * is within the ceiling. Uses a security-definer RPC when Supabase is
+ * configured; otherwise an in-memory fallback.
+ */
+export async function tryConsumeDailyBudget(): Promise<boolean> {
+  const ceiling = getDailyCap()
+  const client = getServerClient()
+  if (client && hasServiceRoleKey()) {
+    const { data, error } = await client.rpc('docxray_increment_daily_usage', {
+      ceiling,
+    })
+    if (error) {
+      console.error('[supabase] daily counter RPC failed:', error.message)
+      return false // fail closed
+    }
+    return data === true
+  }
+  const existing = globalStore.__dailyCounter
+  const day = todayKey()
+  const count = existing?.day === day ? existing.count : 0
+  if (count >= ceiling) return false
+  globalStore.__dailyCounter = { day, count: count + 1 }
+  return true
+}
+
+/** Read-only view of today's remaining budget for the status endpoint. */
+export async function getDailyRemaining(): Promise<number> {
+  const ceiling = getDailyCap()
+  const client = getServerClient()
+  if (client && hasServiceRoleKey()) {
+    const { data, error } = await client
+      .from('docxray_usage_counters')
+      .select('count')
+      .eq('day', todayKey())
+      .maybeSingle()
+    if (error) {
+      console.error('[supabase] daily counter read failed:', error.message)
+      return 0
+    }
+    return Math.max(0, ceiling - (data?.count ?? 0))
+  }
+  const existing = globalStore.__dailyCounter
+  const used = existing?.day === todayKey() ? existing.count : 0
+  return Math.max(0, ceiling - used)
+}

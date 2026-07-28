@@ -1,0 +1,227 @@
+/**
+ * Tool-specific paid route: answers a question from client-selected chunks
+ * via OpenRouter. The OpenRouter key lives ONLY here on the server.
+ *
+ * Guard order is strict (see lib/shell/guards.ts): enabled → rate limit →
+ * daily cap → credit — only then is OpenRouter called.
+ *
+ * Privacy: document text passes through in memory for the single upstream
+ * call and is never logged or stored. Logs carry metadata only.
+ */
+import { runCostGuards } from '@/lib/shell/guards'
+import { errorResponse } from '@/lib/shell/errors'
+import { RATE_LIMITS } from '@/lib/shell/rate-limit'
+import type { AskRequestBody } from '@/lib/xray/types'
+
+export const runtime = 'nodejs'
+
+const MAX_QUESTION_CHARS = 1000
+const MAX_CHUNKS = 8
+const MAX_CHUNK_CHARS = 4000
+const SOURCES_OPEN = '<sources>'
+const SOURCES_CLOSE = '</sources>'
+
+function validateBody(body: unknown): AskRequestBody | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { question, chunks } = body as Partial<AskRequestBody>
+  if (
+    typeof question !== 'string' ||
+    question.trim().length === 0 ||
+    question.length > MAX_QUESTION_CHARS
+  ) {
+    return null
+  }
+  if (!Array.isArray(chunks) || chunks.length === 0 || chunks.length > MAX_CHUNKS) {
+    return null
+  }
+  for (const chunk of chunks) {
+    if (
+      typeof chunk?.id !== 'string' ||
+      typeof chunk?.text !== 'string' ||
+      chunk.text.length > MAX_CHUNK_CHARS ||
+      typeof chunk?.page !== 'number'
+    ) {
+      return null
+    }
+  }
+  return { question: question.trim(), chunks }
+}
+
+function buildMessages(body: AskRequestBody) {
+  const context = body.chunks
+    .map((c) => `[chunk id=${c.id} page=${c.page}]\n${c.text}`)
+    .join('\n\n')
+  return [
+    {
+      role: 'system',
+      content:
+        'You answer questions about a document using ONLY the provided chunks. ' +
+        'If the chunks do not contain the answer, say so plainly — never use outside knowledge. ' +
+        'Be concise. After your answer, on a new line, output exactly ' +
+        `${SOURCES_OPEN}id,id${SOURCES_CLOSE} listing the ids of every chunk you actually used, e.g. ${SOURCES_OPEN}c3,c7${SOURCES_CLOSE}. ` +
+        'This tag is mandatory and must be the last thing you output.',
+    },
+    { role: 'user', content: `Document chunks:\n\n${context}\n\nQuestion: ${body.question}` },
+  ]
+}
+
+/** Extracts chunk ids from a trailing <sources>…</sources> tag. */
+function parseSources(fullText: string, validIds: Set<string>): string[] {
+  const start = fullText.lastIndexOf(SOURCES_OPEN)
+  const end = fullText.lastIndexOf(SOURCES_CLOSE)
+  if (start === -1 || end === -1 || end < start) return [...validIds]
+  return fullText
+    .slice(start + SOURCES_OPEN.length, end)
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => validIds.has(id))
+}
+
+export async function POST(req: Request): Promise<Response> {
+  const blocked = await runCostGuards(req, {
+    limitPerHour: RATE_LIMITS.ASKS_PER_HOUR,
+    bucket: 'ask',
+  })
+  if (blocked) return blocked
+
+  let body: AskRequestBody | null = null
+  try {
+    body = validateBody(await req.json())
+  } catch {
+    body = null
+  }
+  if (!body) return errorResponse('BAD_REQUEST', 400)
+
+  const apiKey = process.env.OPENROUTER_API_KEY
+  const model = process.env.OPENROUTER_MODEL
+  if (!apiKey || !model) {
+    console.error('[ask] OPENROUTER_API_KEY / OPENROUTER_MODEL not configured')
+    return errorResponse('MAINTENANCE', 503)
+  }
+
+  const baseUrl =
+    process.env.OPENROUTER_BASE_URL?.replace(/\/$/, '') ??
+    'https://openrouter.ai/api/v1'
+
+  const startedAt = Date.now()
+  const upstream = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: buildMessages(body),
+      // Optional, for thinking models (e.g. Kimi K3): keep demo latency low.
+      ...(process.env.OPENROUTER_REASONING_EFFORT
+        ? { reasoning_effort: process.env.OPENROUTER_REASONING_EFFORT }
+        : {}),
+    }),
+  })
+
+  if (!upstream.ok || !upstream.body) {
+    console.error('[ask] upstream error', {
+      status: upstream.status,
+      chunkCount: body.chunks.length,
+    })
+    return errorResponse('UPSTREAM_FAILED', 502)
+  }
+
+  const validIds = new Set(body.chunks.map((c) => c.id))
+  const chunkCount = body.chunks.length
+  const questionLength = body.question.length
+
+  // Re-stream upstream SSE as our own protocol:
+  //   data: {"token": "..."}         — answer text (sources tag stripped)
+  //   data: {"usedChunkIds": [...]}  — final frame
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (payload: object) =>
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`))
+
+      let fullText = ''
+      let emittedLength = 0
+      let sseBuffer = ''
+
+      const emitSafeTokens = (isFinal: boolean) => {
+        // Hold back text that could be the start of the <sources> tag.
+        const tagStart = fullText.indexOf(SOURCES_OPEN)
+        let safeEnd: number
+        if (tagStart !== -1) {
+          safeEnd = tagStart
+        } else if (isFinal) {
+          safeEnd = fullText.length
+        } else {
+          safeEnd = fullText.length
+          const maxHold = SOURCES_OPEN.length - 1
+          for (let hold = Math.min(maxHold, fullText.length); hold > 0; hold--) {
+            const tail = fullText.slice(fullText.length - hold)
+            if (SOURCES_OPEN.startsWith(tail)) {
+              safeEnd = fullText.length - hold
+              break
+            }
+          }
+        }
+        if (safeEnd > emittedLength) {
+          send({ token: fullText.slice(emittedLength, safeEnd) })
+          emittedLength = safeEnd
+        }
+      }
+
+      try {
+        const reader = upstream.body!.getReader()
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          sseBuffer += decoder.decode(value, { stream: true })
+          const events = sseBuffer.split('\n\n')
+          sseBuffer = events.pop() ?? ''
+          for (const event of events) {
+            for (const line of event.split('\n')) {
+              if (!line.startsWith('data: ')) continue
+              const data = line.slice(6).trim()
+              if (data === '[DONE]') continue
+              try {
+                const parsed = JSON.parse(data)
+                const token = parsed.choices?.[0]?.delta?.content
+                if (typeof token === 'string' && token.length > 0) {
+                  fullText += token
+                  emitSafeTokens(false)
+                }
+              } catch {
+                // Ignore non-JSON keep-alive lines from upstream.
+              }
+            }
+          }
+        }
+        emitSafeTokens(true)
+        send({ usedChunkIds: parseSources(fullText, validIds) })
+        console.log('[ask] ok', {
+          chunkCount,
+          questionLength,
+          ms: Date.now() - startedAt,
+        })
+      } catch (err) {
+        console.error('[ask] stream failed', {
+          message: err instanceof Error ? err.message : 'unknown',
+        })
+        send({ error: 'The answer stream was interrupted. Please try again.' })
+      } finally {
+        controller.close()
+      }
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    },
+  })
+}

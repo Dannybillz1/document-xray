@@ -12,7 +12,7 @@ import type { Section } from './handbook'
 export const WORLDCUP_TITLE =
   'The 2026 World Cup: The Complete Story'
 
-export const WORLDCUP_SUBTITLE = 'Prepared by DTO'
+export const WORLDCUP_SUBTITLE = 'A sample document'
 
 export const WORLDCUP_SECTIONS: Section[] = [
   {

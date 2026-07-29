@@ -168,16 +168,16 @@ flag, both in Postgres, are the hard global backstops.
 
 ## Brand
 
-The DTO circle monogram is rendered inline so it inherits `currentColor`, which
-covers the white, navy and black variants from one asset.
+The DTO circle monogram is rendered inline from a traced vector path in
+`lib/shell/brand-mark.ts`, so it inherits `currentColor`.
 `components/shell/BrandStamp.tsx` exports `BrandStamp` and `BrandSignature`.
 
-Regenerate from updated artwork:
-
-```bash
-python3 scripts/vectorize-brand.py <artwork.png> public/brand/dto-mark.svg
-```
+**If you fork this, replace the mark with your own.** The monogram, the
+"Document X-Ray" name and the DTO brand assets are reserved and are not
+covered by the MIT licence. They are present only so the project builds and
+runs. See [LICENSE](LICENSE).
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT for the source code. Brand assets and names are reserved, see the
+trademark notice at the top of [LICENSE](LICENSE).

@@ -2,14 +2,14 @@
  * Generic shell: the DTO circle-monogram signature stamped on every portfolio
  * tool. Reusable as-is across all eight — nothing tool-specific here.
  *
- * The mark is a vector traced from the master brand sheet
- * (scripts/vectorize-brand.py), rendered inline so it inherits `currentColor`.
+ * The mark is a traced vector rendered inline so it inherits `currentColor`.
  * That covers every brand variant from one source: white on dark surfaces,
  * navy on light, black in print — set the colour on the parent, or pass a
  * variant for the fixed brand colours.
  *
- * Raster equivalents live in public/brand/ for contexts that can't take SVG
- * (og:image, app icons, README embeds).
+ * The DTO monogram is a reserved brand asset, not covered by the project
+ * licence. It is present only so the app renders. If you fork this, swap it
+ * for your own mark. See LICENSE.
  */
 import {
   DTO_MARK_PATH,

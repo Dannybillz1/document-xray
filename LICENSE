@@ -2,6 +2,23 @@ MIT License
 
 Copyright (c) 2026 Daniel Taiwo
 
+TRADEMARK AND BRAND NOTICE
+
+The MIT licence below applies to the SOURCE CODE of this project only.
+
+It does NOT grant any right to use the "DTO" circle monogram, the "Document
+X-Ray" name, or any other Daniel Taiwo or DITO Digital name, logo, or brand
+asset. Those marks are reserved, and no trademark licence is granted here,
+whether expressly, by implication, or by estoppel.
+
+Where brand assets are required for the application to render (for example
+the vector path in lib/shell/brand-mark.ts, app/icon.png and app/favicon.ico),
+they are included solely so the project builds and runs. They remain the
+property of the copyright holder. If you fork this project, replace them with
+your own marks.
+
+---
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

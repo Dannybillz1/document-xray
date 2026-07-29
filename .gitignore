@@ -43,3 +43,8 @@ next-env.d.ts
 # Internal planning docs — never publish
 BUILD-REPORT.md
 NEXT-STEPS.md
+
+# Brand assets are not distributed with the source
+public/brand/
+scripts/extract-brand.py
+scripts/vectorize-brand.py

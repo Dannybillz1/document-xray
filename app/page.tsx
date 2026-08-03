@@ -27,6 +27,7 @@ import {
 } from '@/lib/xray/pdf-extract'
 import { chunkDocument } from '@/lib/xray/chunker'
 import { EmbeddingEngine } from '@/lib/xray/embeddings'
+import { resolveHighlight } from '@/lib/xray/locate'
 import { topKSimilar } from '@/lib/xray/similarity'
 import type { ChatMessage, DocChunk, ExtractedDocument } from '@/lib/xray/types'
 
@@ -280,6 +281,7 @@ export default function DocumentXrayPage() {
         let buffer = ''
         let answer = ''
         let usedChunkIds: string[] = []
+        let quotes: Record<string, string> = {}
 
         while (true) {
           const { done, value } = await reader.read()
@@ -296,6 +298,9 @@ export default function DocumentXrayPage() {
                 setStreamingText(answer)
               } else if (Array.isArray(payload.usedChunkIds)) {
                 usedChunkIds = payload.usedChunkIds
+                if (payload.quotes && typeof payload.quotes === 'object') {
+                  quotes = payload.quotes
+                }
               } else if (typeof payload.error === 'string') {
                 throw new Error(payload.error)
               }
@@ -306,6 +311,19 @@ export default function DocumentXrayPage() {
         const usedChunks = doc.chunks.filter((chunk) =>
           usedChunkIds.includes(chunk.id),
         )
+        // Narrow each citation to its evidence: model quote first, then the
+        // sentence closest to the question, then the whole chunk unchanged.
+        const scoreSentences = async (sentences: string[]) => {
+          const vectors = await getEngine().embed(sentences)
+          return vectors.map((vector) =>
+            vector.reduce((sum, x, i) => sum + x * queryVector[i], 0),
+          )
+        }
+        const highlightChunks = await Promise.all(
+          usedChunks.map((chunk) =>
+            resolveHighlight(chunk, quotes[chunk.id], scoreSentences),
+          ),
+        )
         setStreamingText(null)
         setMessages((prev) => [
           ...prev,
@@ -313,10 +331,11 @@ export default function DocumentXrayPage() {
             role: 'assistant',
             content: answer.trim() || 'No answer was returned.',
             sourceChunkIds: usedChunks.map((chunk) => chunk.id),
+            sourceHighlights: highlightChunks,
           },
         ])
         // Hero moment: light up the sources and scroll to the first.
-        setHighlighted(usedChunks)
+        setHighlighted(highlightChunks)
         setHighlightKey((key) => key + 1)
         // The server has consumed one credit by now; refresh the meter.
         refresh()
@@ -338,11 +357,15 @@ export default function DocumentXrayPage() {
   )
 
   // Citation click: re-light that answer's full source set and scroll the
-  // viewer to the specific cited passage.
+  // viewer to the specific cited passage. Prefers the answer's narrowed
+  // highlights; falls back to whole chunks for messages without them.
   const handleSourceClick = useCallback(
-    (chunkIds: string[], focusChunkId: string) => {
+    (chunkIds: string[], focusChunkId: string, highlights?: DocChunk[]) => {
       if (!doc) return
-      const chunks = doc.chunks.filter((chunk) => chunkIds.includes(chunk.id))
+      const chunks =
+        highlights && highlights.length > 0
+          ? highlights
+          : doc.chunks.filter((chunk) => chunkIds.includes(chunk.id))
       if (chunks.length === 0) return
       setHighlighted(chunks)
       setFocus({ chunkId: focusChunkId, key: Date.now() })

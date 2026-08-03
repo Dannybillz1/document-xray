@@ -36,8 +36,11 @@ The point is not that the answer is always right. It is that a wrong answer is
 4. On a question: embed in-browser, score by cosine similarity in-browser,
    send **only the top 5 passages** to `/api/ask`.
 5. The route runs four cost gates, then calls the model with streaming. The
-   model answers only from the supplied passages and names the ids it used.
-6. The frontend highlights those passages and scrolls to the first.
+   model answers only from the supplied passages, names the ids it used, and
+   returns a short verbatim quote per citation.
+6. The frontend narrows each highlight to the quoted sentence (falling back
+   to in-browser sentence similarity, then the whole passage) and scrolls to
+   the first.
 7. One credit is consumed, only after a complete answer has streamed.
 
 **Privacy.** The document never leaves the browser. Nothing is persisted
@@ -104,7 +107,7 @@ Four gates, strict order, on every paid route:
 | --- | --- | --- |
 | 1 | `TOOL_ENABLED` kill switch, also enforced for all `/api/*` in `proxy.ts` | 503 |
 | 2 | Per-IP rate limit, 3 asks and 3 uploads per hour | 429 |
-| 3 | Global daily counter, atomic check-and-increment, 30 per day | 429 |
+| 3 | Global daily counter, atomic check-and-increment, 250 per day | 429 |
 | 4 | Demo credit exhausted | 402 |
 
 Only then is the model called. See `lib/shell/guards.ts`.
@@ -150,7 +153,9 @@ Fixtures live in `test-fixtures/`.
 | Upload limit | drop 4 files in an hour | "hit the demo's hourly limit" |
 | Credit tick-down | ask a question | credit meter drops by 1 |
 
-There is **no automated test suite**. Everything above is checked by hand, and
+The pure highlight-narrowing logic (chunk spans, quote matching, sentence
+fallback) is covered by `npm test` (`scripts/test-locate.ts`, 24 cases across
+five document styles). Everything else above is checked by hand, and
 [SPEC.md](SPEC.md) section 9 says so explicitly rather than implying coverage
 that does not exist.
 

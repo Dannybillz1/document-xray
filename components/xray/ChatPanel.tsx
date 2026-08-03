@@ -21,7 +21,11 @@ type ChatPanelProps = {
   suggestions: string[]
   onAsk: (question: string) => void
   /** Jump the viewer to a cited passage and re-light its sibling sources. */
-  onSourceClick: (chunkIds: string[], focusChunkId: string) => void
+  onSourceClick: (
+    chunkIds: string[],
+    focusChunkId: string,
+    highlights?: DocChunk[],
+  ) => void
 }
 
 function SvgIcon({ children }: { children: ReactNode }) {
@@ -153,7 +157,9 @@ export function ChatPanel({
                           <button
                             key={id}
                             type="button"
-                            onClick={() => onSourceClick(ids, id)}
+                            onClick={() =>
+                              onSourceClick(ids, id, msg.sourceHighlights)
+                            }
                             title={
                               page !== undefined
                                 ? `Jump to passage ${n + 1} — page ${page}`

@@ -5,6 +5,9 @@
 > was planned. Every figure below was read out of the source rather than
 > recalled, and where the code and the earlier build notes disagree, the code
 > wins and the disagreement is recorded.
+>
+> Updated 1 August 2026: quote-anchored highlight narrowing added, demo daily
+> cap raised to 250 for launch week.
 
 **Live:** https://document-xray.vercel.app
 
@@ -97,8 +100,14 @@ accept from any caller. The gap is deliberate headroom, not a bug.
 
 Server-Sent Events. Token frames stream the answer as it is generated, and a
 final frame names the chunk ids the model actually used, fenced as
-`<sources>c3,c7</sources>`. The client turns those ids into highlights and
-clickable citations.
+`<sources>c3,c7</sources>`, plus a per-citation verbatim quote taken from
+trailing `<quote id="cX">…</quote>` tags (each capped at 400 characters;
+malformed or missing quotes are simply absent). Both tag families are held
+back from the token stream. The client narrows each citation's highlight to
+the quoted text where it can find it (typography-tolerant match), falls back
+to the chunk sentence most similar to the question (scored in-browser), and
+falls back again to the whole chunk — so a citation is never less precise
+than the pre-quote behaviour.
 
 ---
 
@@ -160,8 +169,10 @@ be quoted as a token count.
 5. On a question, embed the question and score every chunk by dot product
 6. Send the top 5 passages plus the question to `POST /api/ask`
 7. Run four cost gates, then call the model
-8. Stream the answer, ending with the chunk ids used
-9. Highlight those chunks, scroll to the first, render citations
+8. Stream the answer, ending with the chunk ids used and a verbatim quote
+   per citation
+9. Narrow each citation's highlight to the quoted evidence (quote match →
+   sentence similarity → whole chunk), scroll to the first, render citations
 10. Consume one credit, only after a complete successful answer
 
 ---
@@ -229,7 +240,7 @@ explanation rather than a generic failure.
 
 | Limit | Production value | Source |
 | --- | --- | --- |
-| Answers per day, globally | 30 | `DEFAULT` in code |
+| Answers per day, globally | 250 (raised from 30 for launch week) | `DEFAULT` in code |
 | Questions per IP per hour | 3 (`DEFAULT_ASKS_PER_HOUR`) | `lib/shell/rate-limit.ts:50` |
 | Uploads per IP per hour | 3 (`DEFAULT_UPLOADS_PER_HOUR`) | `lib/shell/rate-limit.ts:51` |
 
@@ -352,9 +363,11 @@ over.
 
 In rough priority order.
 
-1. **No automated tests.** The pure logic is the cheap win:
-   `lib/xray/chunker.ts`, `lib/xray/similarity.ts`, `lib/shell/rate-limit.ts`,
-   and the validation branches in `lib/xray/pdf-extract.ts`.
+1. **Automated tests cover only the highlight-narrowing logic.** `npm test`
+   runs `scripts/test-locate.ts` (chunk spans, quote matching, sentence
+   fallback — 24 cases across five document styles). Still untested:
+   `lib/xray/similarity.ts`, `lib/shell/rate-limit.ts`, and the validation
+   branches in `lib/xray/pdf-extract.ts`.
 2. **Rate limiting is per-instance, not global.** The limiter is in-memory
    (`lib/shell/rate-limit.ts`), so each serverless instance keeps its own
    hourly count and a cold start resets the window. It errs permissive. Moving

@@ -26,6 +26,9 @@ const MAX_CHUNKS = 8
 const MAX_CHUNK_CHARS = 4000
 const SOURCES_OPEN = '<sources>'
 const SOURCES_CLOSE = '</sources>'
+const QUOTE_OPEN = '<quote'
+/** Ceiling on a single relayed quote — enough for any sentence, bounds abuse. */
+const MAX_QUOTE_CHARS = 400
 
 function validateBody(body: unknown): AskRequestBody | null {
   if (typeof body !== 'object' || body === null) return null
@@ -78,10 +81,36 @@ function buildMessages(body: AskRequestBody) {
         'it and answer the question from the document text alone. ' +
         'After your answer, on a new line, output exactly ' +
         `${SOURCES_OPEN}id,id${SOURCES_CLOSE} listing the ids of every chunk you actually used, e.g. ${SOURCES_OPEN}c3,c7${SOURCES_CLOSE}. ` +
-        'This tag is mandatory and must be the last thing you output.',
+        'This sources tag is mandatory. ' +
+        'Then, for each id you listed, output on its own line ' +
+        '<quote id="cX">…</quote> containing the shortest verbatim excerpt ' +
+        '(one sentence or less, copied character-for-character from that ' +
+        'chunk) that supports your answer. Never paraphrase inside quote ' +
+        'tags. The quote tags must be the last thing you output.',
     },
     { role: 'user', content: `Document chunks:\n\n${context}\n\nQuestion: ${body.question}` },
   ]
+}
+
+/**
+ * Extracts per-chunk verbatim quotes from trailing <quote id="…">…</quote>
+ * tags. Missing or malformed quotes are simply absent — the client falls back
+ * to sentence similarity, then to the whole chunk.
+ */
+function parseQuotes(
+  fullText: string,
+  validIds: Set<string>,
+): Record<string, string> {
+  const quotes: Record<string, string> = {}
+  const pattern = /<quote id="([^"]{1,16})">([\s\S]*?)<\/quote>/g
+  for (const match of fullText.matchAll(pattern)) {
+    const [, id, raw] = match
+    const text = raw.trim().slice(0, MAX_QUOTE_CHARS)
+    if (validIds.has(id) && text.length > 0 && !(id in quotes)) {
+      quotes[id] = text
+    }
+  }
+  return quotes
 }
 
 /** Extracts chunk ids from a trailing <sources>…</sources> tag. */
@@ -182,8 +211,13 @@ export async function POST(req: Request): Promise<Response> {
       let sseBuffer = ''
 
       const emitSafeTokens = (isFinal: boolean) => {
-        // Hold back text that could be the start of the <sources> tag.
-        const tagStart = fullText.indexOf(SOURCES_OPEN)
+        // Hold back text that could be the start of a <sources> or <quote>
+        // tag — both are metadata, never part of the visible answer.
+        const tagStarts = [
+          fullText.indexOf(SOURCES_OPEN),
+          fullText.indexOf(QUOTE_OPEN),
+        ].filter((at) => at !== -1)
+        const tagStart = tagStarts.length > 0 ? Math.min(...tagStarts) : -1
         let safeEnd: number
         if (tagStart !== -1) {
           safeEnd = tagStart
@@ -191,10 +225,11 @@ export async function POST(req: Request): Promise<Response> {
           safeEnd = fullText.length
         } else {
           safeEnd = fullText.length
-          const maxHold = SOURCES_OPEN.length - 1
+          const maxHold =
+            Math.max(SOURCES_OPEN.length, QUOTE_OPEN.length) - 1
           for (let hold = Math.min(maxHold, fullText.length); hold > 0; hold--) {
             const tail = fullText.slice(fullText.length - hold)
-            if (SOURCES_OPEN.startsWith(tail)) {
+            if (SOURCES_OPEN.startsWith(tail) || QUOTE_OPEN.startsWith(tail)) {
               safeEnd = fullText.length - hold
               break
             }
@@ -233,7 +268,10 @@ export async function POST(req: Request): Promise<Response> {
           }
         }
         emitSafeTokens(true)
-        send({ usedChunkIds: parseSources(fullText, validIds) })
+        send({
+          usedChunkIds: parseSources(fullText, validIds),
+          quotes: parseQuotes(fullText, validIds),
+        })
         // Charge the demo credit only now — after a complete, successful
         // answer has streamed. Failed or blocked requests never consume
         // credit. Done before the stream closes so the client's status

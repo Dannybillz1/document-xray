@@ -3,7 +3,7 @@
  * chunks with ~50-token overlap. Token counts are approximated at 4 chars per
  * token, which is close enough for retrieval sizing.
  */
-import type { DocChunk, PdfRect, TextItem } from './types'
+import type { ChunkSpan, DocChunk, PdfRect, TextItem } from './types'
 
 const CHARS_PER_TOKEN = 4
 export const CHUNK_TOKENS = 500
@@ -11,7 +11,7 @@ export const OVERLAP_TOKENS = 50
 const CHUNK_CHARS = CHUNK_TOKENS * CHARS_PER_TOKEN
 const OVERLAP_CHARS = OVERLAP_TOKENS * CHARS_PER_TOKEN
 
-function unionRects(rects: PdfRect[]): PdfRect[] {
+export function unionRects(rects: PdfRect[]): PdfRect[] {
   // Merge line-level rects into a few row bands to keep highlight DOM small:
   // group by similar y, then union x-extents per group.
   const sorted = [...rects].sort((a, b) => b.y - a.y)
@@ -40,11 +40,28 @@ function buildChunk(id: number, pieces: TextItem[]): DocChunk {
   const samePageRects = pieces
     .filter((piece) => piece.page === page && piece.rect !== null)
     .map((piece) => piece.rect as PdfRect)
+  // Track each piece's character range inside the joined text (pieces are
+  // joined with a single space) so sub-chunk ranges can map back to rects.
+  const spans: ChunkSpan[] = []
+  let offset = 0
+  const parts: string[] = []
+  for (const piece of pieces) {
+    const start = offset
+    parts.push(piece.text)
+    offset += piece.text.length
+    spans.push({
+      start,
+      end: offset,
+      rect: piece.page === page ? piece.rect : null,
+    })
+    offset += 1 // the join(' ') separator
+  }
   return {
     id: `c${id}`,
-    text: pieces.map((piece) => piece.text).join(' '),
+    text: parts.join(' '),
     page,
     rects: samePageRects.length > 0 ? unionRects(samePageRects) : null,
+    spans,
   }
 }
 

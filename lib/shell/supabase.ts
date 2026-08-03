@@ -7,7 +7,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-const DEFAULT_DAILY_CAP = 30
+const DEFAULT_DAILY_CAP = 250
 
 /** Reads an env var, treating empty/whitespace values as unset. */
 function envVar(name: string): string | null {

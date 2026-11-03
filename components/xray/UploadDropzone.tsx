@@ -50,17 +50,17 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
     // a centred flex child taller than its container overflows in both
     // directions and the top becomes unreachable on short viewports.
     <div className="h-full overflow-y-auto p-5 sm:p-8">
-      <div className="my-auto flex min-h-full flex-col items-center justify-center gap-8 sm:gap-12">
+      <div className="my-auto flex min-h-full flex-col items-center justify-center gap-5 sm:gap-12">
       <div className="max-w-xl text-center">
         <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-xray">
           Client-side RAG · nothing leaves your browser
         </p>
-        <h2 className="mt-5 font-display text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl sm:mt-5 sm:text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
           Interrogate a PDF.
           <br />
           <span className="text-xray">Watch the evidence glow.</span>
         </h2>
-        <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-mist">
+        <p className="mx-auto mt-5 hidden max-w-md text-sm sm:block leading-relaxed text-mist">
           Ask anything about a document — the answer streams in while the exact
           source passages light up on the page. Parsing, embedding, and
           retrieval all happen locally.
@@ -79,7 +79,7 @@ export function UploadDropzone({ onFile, disabled }: UploadDropzoneProps) {
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`group relative flex w-full max-w-md cursor-pointer flex-col items-center gap-4 rounded-2xl border border-dashed px-8 py-10 text-center transition-all duration-300 ${
+        className={`group relative flex w-full max-w-md cursor-pointer flex-col items-center gap-4 rounded-2xl border border-dashed px-8 py-6 text-center sm:py-10 transition-all duration-300 ${
           isDragging
             ? 'border-xray bg-xray-soft'
             : 'border-line bg-panel/60 hover:border-edge hover:bg-panel'

@@ -18,6 +18,8 @@ import {
 } from '@/components/xray/PdfViewer'
 import { ChatPanel, ASK_INPUT_ID } from '@/components/xray/ChatPanel'
 import { PipelineStatus } from '@/components/xray/PipelineStatus'
+import { GuideSteps } from '@/components/xray/GuideSteps'
+import { ExampleResult } from '@/components/xray/ExampleResult'
 import { AppError, ERROR_MESSAGES } from '@/lib/shell/errors'
 import {
   openPdf,
@@ -99,6 +101,7 @@ export default function DocumentXrayPage() {
   const [highlighted, setHighlighted] = useState<DocChunk[]>([])
   const [highlightKey, setHighlightKey] = useState(0)
   const [focus, setFocus] = useState<PdfFocus | null>(null)
+  const [exampleOpen, setExampleOpen] = useState(false)
 
   const engineRef = useRef<EmbeddingEngine | null>(null)
   const purgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -397,6 +400,13 @@ export default function DocumentXrayPage() {
           message={ERROR_MESSAGES.MAINTENANCE}
         />
       ) : (
+        <div className="flex h-full flex-col">
+        <GuideSteps
+          exampleOpen={exampleOpen}
+          onToggleExample={() => setExampleOpen((open) => !open)}
+        />
+        <div className="relative min-h-0 flex-1">
+        {exampleOpen && <ExampleResult onClose={() => setExampleOpen(false)} />}
         <div className="flex h-full flex-col md:flex-row">
           <section
             aria-label="Document viewer"
@@ -438,7 +448,7 @@ export default function DocumentXrayPage() {
           </section>
           <section
             aria-label="Chat"
-            className="flex h-2/5 flex-col bg-panel/40 md:h-auto md:w-[420px]"
+            className={`flex flex-col bg-panel/40 md:h-auto md:w-[420px] ${doc ? 'h-2/5' : 'h-[22%]'}`}
           >
             {doc && error && (
               <div className="p-3 pb-0">
@@ -457,6 +467,8 @@ export default function DocumentXrayPage() {
               onSourceClick={handleSourceClick}
             />
           </section>
+        </div>
+        </div>
         </div>
       )}
     </ToolShell>

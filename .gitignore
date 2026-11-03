@@ -50,3 +50,7 @@ scripts/extract-brand.py
 scripts/vectorize-brand.py
 scripts/kimi-*.mjs
 .claude/
+
+# e2e output
+/e2e/.results/
+/e2e/.screens/

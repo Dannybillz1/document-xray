@@ -3,7 +3,14 @@
  * Tool-specific: chat column — message list with clickable source citations
  * and copyable answers, starter questions, streaming answer, and input box.
  */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { motion } from 'framer-motion'
 import type { ChatMessage, DocChunk } from '@/lib/xray/types'
 
@@ -64,6 +71,12 @@ export function ChatPanel({
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
   }, [messages, streamingText])
+
+  const lastAnswerIndex = messages.reduce(
+    (found, msg, i) =>
+      msg.role === 'assistant' && !msg.error ? i : found,
+    -1,
+  )
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -131,8 +144,8 @@ export function ChatPanel({
         {messages.map((msg, i) => {
           const ids = msg.sourceChunkIds ?? []
           return (
+            <Fragment key={i}>
             <motion.div
-              key={i}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               className={
@@ -199,6 +212,17 @@ export function ChatPanel({
                 </div>
               )}
             </motion.div>
+              {i === lastAnswerIndex && streamingText === null && (
+                <p
+                  data-testid="next-nudge"
+                  className="mr-8 px-1 text-[13px] leading-relaxed text-mist"
+                >
+                  {ids.length > 0
+                    ? 'Next: click a Sources number to see it on the page, or ask something else.'
+                    : 'Not found in this PDF. Try asking in different words.'}
+                </p>
+              )}
+            </Fragment>
           )
         })}
         {streamingText !== null && (

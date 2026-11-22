@@ -7,7 +7,7 @@
 > wins and the disagreement is recorded.
 >
 > Updated 1 August 2026: quote-anchored highlight narrowing added, demo daily
-> cap raised to 250 for launch week.
+> cap raised to 250 for launch week, back to 30 on 22 Nov 2026.
 
 **Live:** https://document-xray.vercel.app
 
@@ -240,7 +240,7 @@ explanation rather than a generic failure.
 
 | Limit | Production value | Source |
 | --- | --- | --- |
-| Answers per day, globally | 250 (raised from 30 for launch week) | `DEFAULT` in code |
+| Answers per day, globally | 30 (was 250 for launch week; lowered 22 Nov 2026) | `DEFAULT` in code |
 | Questions per IP per hour | 3 (`DEFAULT_ASKS_PER_HOUR`) | `lib/shell/rate-limit.ts:50` |
 | Uploads per IP per hour | 3 (`DEFAULT_UPLOADS_PER_HOUR`) | `lib/shell/rate-limit.ts:51` |
 

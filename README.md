@@ -107,7 +107,7 @@ Four gates, strict order, on every paid route:
 | --- | --- | --- |
 | 1 | `TOOL_ENABLED` kill switch, also enforced for all `/api/*` in `proxy.ts` | 503 |
 | 2 | Per-IP rate limit, 3 asks and 3 uploads per hour | 429 |
-| 3 | Global daily counter, atomic check-and-increment, 250 per day | 429 |
+| 3 | Global daily counter, atomic check-and-increment, 30 per day | 429 |
 | 4 | Demo credit exhausted | 402 |
 
 Only then is the model called. See `lib/shell/guards.ts`.

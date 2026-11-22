@@ -9,6 +9,25 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 const DEFAULT_DAILY_CAP = 30
 
+/** Wait before retrying a request Supabase rejected for clock skew. */
+const CLOCK_SKEW_RETRY_MS = 1000
+
+type SupabaseResult = { error: { message?: string } | null }
+
+/**
+ * Supabase occasionally rejects a request with "JWT issued at future" when its
+ * gateway and database clocks drift by a moment. The request never ran, so one
+ * retry after a short pause is safe, including for the counting RPCs.
+ */
+async function withClockSkewRetry<T extends SupabaseResult>(
+  run: () => PromiseLike<T>,
+): Promise<T> {
+  const first = await run()
+  if (!/issued at future/i.test(first.error?.message ?? '')) return first
+  await new Promise((resolve) => setTimeout(resolve, CLOCK_SKEW_RETRY_MS))
+  return run()
+}
+
 /** Reads an env var, treating empty/whitespace values as unset. */
 function envVar(name: string): string | null {
   const value = process.env[name]?.trim()
@@ -37,11 +56,9 @@ export function getDailyCap(): number {
 export async function getCreditRemaining(): Promise<number | null> {
   const client = getServerClient()
   if (!client) return null
-  const { data, error } = await client
-    .from('docxray_demo_credit')
-    .select('remaining')
-    .eq('id', 1)
-    .maybeSingle()
+  const { data, error } = await withClockSkewRetry(() =>
+    client.from('docxray_demo_credit').select('remaining').eq('id', 1).maybeSingle(),
+  )
   if (error) {
     console.error('[supabase] credit read failed:', error.message)
     // Fail closed on read errors: treat as exhausted rather than spend money blind.
@@ -61,7 +78,9 @@ export async function getCreditRemaining(): Promise<number | null> {
 export async function consumeCredit(): Promise<number | null> {
   const client = getServerClient()
   if (!client || !hasServiceRoleKey()) return null
-  const { data, error } = await client.rpc('docxray_consume_credit')
+  const { data, error } = await withClockSkewRetry(() =>
+    client.rpc('docxray_consume_credit'),
+  )
   if (error) {
     console.error('[supabase] credit consume RPC failed:', error.message)
     return null
@@ -89,9 +108,9 @@ export async function tryConsumeDailyBudget(): Promise<boolean> {
   const ceiling = getDailyCap()
   const client = getServerClient()
   if (client && hasServiceRoleKey()) {
-    const { data, error } = await client.rpc('docxray_increment_daily_usage', {
-      ceiling,
-    })
+    const { data, error } = await withClockSkewRetry(() =>
+      client.rpc('docxray_increment_daily_usage', { ceiling }),
+    )
     if (error) {
       console.error('[supabase] daily counter RPC failed:', error.message)
       return false // fail closed
@@ -111,11 +130,9 @@ export async function getDailyRemaining(): Promise<number> {
   const ceiling = getDailyCap()
   const client = getServerClient()
   if (client && hasServiceRoleKey()) {
-    const { data, error } = await client
-      .from('docxray_usage_counters')
-      .select('count')
-      .eq('day', todayKey())
-      .maybeSingle()
+    const { data, error } = await withClockSkewRetry(() =>
+      client.from('docxray_usage_counters').select('count').eq('day', todayKey()).maybeSingle(),
+    )
     if (error) {
       console.error('[supabase] daily counter read failed:', error.message)
       return 0
